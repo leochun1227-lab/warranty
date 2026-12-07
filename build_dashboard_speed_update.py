@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 FILES = (
-    "index.html", "dashboard-render-cache.js", "dashboard-panel-calculations.js",
+    "index.html", "dashboard-overview.css", "dashboard-render-cache.js", "dashboard-panel-calculations.js",
     "build_dashboard_startup.mjs", "build_dashboard_startup.py",
     "publish_dashboard_panel_cache.py",
 )

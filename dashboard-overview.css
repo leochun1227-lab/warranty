@@ -15,14 +15,14 @@
   .team-overview-page .employeeWorkloadMetricBlock .teamAssignLegend{flex-wrap:wrap!important;gap:4px 14px!important;justify-content:flex-start!important}
   .team-overview-page #teamAssignGrid.is-monthly{display:block!important;overflow:auto!important;max-height:360px!important;min-height:0!important;padding:0!important;border:1px solid #e2e8f0;border-radius:6px;scrollbar-width:thin}
   .team-overview-page .employeeMonthlyTable{width:100%;border-collapse:separate;border-spacing:0;font-size:11px;color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .team-overview-page .employeeMonthlyTable :is(th,td){padding:4px 9px;text-align:right;border-bottom:1px solid #e8edf3;background:#fff;line-height:1.3}
+  .team-overview-page .employeeMonthlyTable :is(th,td){padding:4px 9px;text-align:right;border-bottom:1px solid #e8edf3;background:#fff!important;line-height:1.3}
   .team-overview-page .employeeMonthlyTable th:first-child{position:sticky;left:0;z-index:2;text-align:left;min-width:138px;font-weight:400;border-right:1px solid #e2e8f0}
-  .team-overview-page .employeeMonthlyTable thead th{position:sticky;top:0;z-index:3;font-weight:600;background:#f8fafc}
+  .team-overview-page .employeeMonthlyTable thead th{position:sticky;top:0;z-index:3;font-weight:600;background:#f8fafc!important}
   .team-overview-page .employeeMonthlyTable thead th:first-child{z-index:4}
   .team-overview-page .employeeMonthlyTable small{display:block;font-size:9px;font-weight:400;margin-top:2px;color:#64748b}
-  .team-overview-page .employeeMonthlyTable .approvalMonth-current{background:#f0fdf4;color:#166534;font-weight:600}
-  .team-overview-page .employeeMonthlyTable .approvalMonth-previous{background:#eff6ff;color:#1d4ed8}
-  .team-overview-page .employeeMonthlyTable .approvalMonth-prior{background:#fffbeb;color:#92400e}
+  .team-overview-page .employeeMonthlyTable .approvalMonth-current{background:#f0fdf4!important;color:#166534;font-weight:600}
+  .team-overview-page .employeeMonthlyTable .approvalMonth-previous{background:#eff6ff!important;color:#1d4ed8}
+  .team-overview-page .employeeMonthlyTable .approvalMonth-prior{background:#fffbeb!important;color:#92400e}
   .team-overview-page .employeeMonthlyTable .approvalChange{font-weight:600}
   .team-overview-page .employeeMonthlyTable .approvalChange.up{color:#15803d}
   .team-overview-page .employeeMonthlyTable .approvalChange.down{color:#be123c}
