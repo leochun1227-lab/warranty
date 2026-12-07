@@ -120,7 +120,7 @@ test('closing the dialog prevents a late request from changing a later dialog',a
   assert.equal(a.element('employeeModalBackdrop').classList.contains('active'),false);
 });
 
-test('monthly workload compares current MTD with the previous full month in totals, averages and exports',async()=>{
+test('monthly workload retains counts but compares daily speed using elapsed and full calendar days',async()=>{
   const input=fixture();
   input.team.views.all.periodSnapshots['2026-08-01|2026-08-31']={employeeApprovalRows:[{name,approved:2,unapproved:2}]};
   input.team.views.all.periodSnapshots['2026-09-01|2026-09-30'].employeeApprovalRows[0].unapproved=2;
@@ -137,18 +137,19 @@ test('monthly workload compares current MTD with the previous full month in tota
   assert.equal(before.columns.at(-1).average,3/6);
   a.run('activeMonth="2026-09"');
   assert.equal(JSON.stringify(a.run('employeeMonthlyWorkloadData()')),JSON.stringify(before));
-  assert.equal(kylie.change.text,'-50.0%','October MTD vs September full-month handled totals');
-  assert.equal(before.totals.change.text,'-50.0%');
-  assert.equal(before.average.change.text,'-50.0%');
-  assert.deepEqual({...before.comparison},{current:'2026-10',previous:'2026-09'});
+  assert.equal(kylie.change.text,'-25.0%','3 / 20 days vs 6 / 30 days');
+  assert.equal(before.totals.change.text,'-25.0%');
+  assert.equal(before.average.change.text,'-25.0%');
+  assert.deepEqual({...kylie.dailySpeed},{current:3/20,previous:6/30});
+  assert.deepEqual({...before.comparison},{current:'2026-10',previous:'2026-09',basis:'calendar-days',currentDays:20,previousDays:30});
   assert.equal(before.rows.find(row=>row.name==='Chloe Bolger').change.text,'0.0%');
   assert.equal(a.run('typeof employeeMonthlyChange'),'undefined','business calculations are absent from the browser');
   a.run('currentView().periodSnapshots={};currentCriticalStatusRows=()=>{throw Error("browser must not aggregate");};');
   assert.equal(JSON.stringify(a.run('employeeMonthlyWorkloadData()')),JSON.stringify(before));
   const exported=a.run('employeeMonthlyWorkloadExportRows()');
-  assert.equal(exported.find(row=>row[0]===name).at(-1),'-50.0%');
+  assert.equal(exported.find(row=>row[0]===name).at(-1),'-25.0%');
   assert.equal(exported.find(row=>row[0]===name).at(-2),3);
-  assert.equal(exported[0].at(-1),'2026-10 MTD vs 2026-09 %');
+  assert.equal(exported[0].at(-1),'Daily speed MoM % (2026-10: 20 calendar days vs 2026-09: 30 calendar days)');
   assert.equal(exported[1][0],'Team total');
   assert.match(exported[2][0],/^Average \/ employee/);
   const box={},legend={};a.c.monthlyBox=box;a.c.monthlyLegend=legend;
@@ -156,7 +157,9 @@ test('monthly workload compares current MTD with the previous full month in tota
   assert.ok(box.innerHTML.indexOf('Team total')<box.innerHTML.indexOf('Average / employee'));
   assert.ok(box.innerHTML.indexOf('Average / employee')<box.innerHTML.indexOf('Chloe Bolger'));
   assert.match(box.innerHTML,/2026-10 vs 2026-09/);
-  assert.match(box.innerHTML,/Current month to date/);
+  assert.match(box.innerHTML,/Daily Speed MoM %/);
+  assert.match(box.innerHTML,/0.15 tickets\/day/);
+  assert.match(box.innerHTML,/20 days through 2026-10-20/);
   assert.doesNotMatch(box.innerHTML,/<tfoot>/);
   assert.match(box.innerHTML,/Monthly approved \+ unapproved tickets by employee/);
 });
@@ -186,9 +189,9 @@ test('monthly columns cross year boundaries and keep Other out of headcount',asy
   assert.equal(data.prior,'2026-11');
   assert.equal(data.columns.at(-1).total,9);
   assert.equal(data.columns.at(-1).average,1.5);
-  assert.equal(data.rows.find(row=>row.name===name).change.text,'+50.0%');
-  assert.equal(data.totals.change.text,'+125.0%');
-  assert.deepEqual({...data.comparison},{current:'2027-01',previous:'2026-12'});
+  assert.equal(data.rows.find(row=>row.name===name).change.text,'+287.5%');
+  assert.equal(data.totals.change.text,'+481.3%');
+  assert.deepEqual({...data.comparison},{current:'2027-01',previous:'2026-12',basis:'calendar-days',currentDays:12,previousDays:31});
   assert.equal(data.rows.find(row=>row.name==='Other').values['2027-01'],3);
 });
 
@@ -202,6 +205,25 @@ test('status columns show each state with proportional heights and accessible ti
   assert.doesNotMatch(markup,/<svg/);
   assert.match(a.run('statusColumnChartMarkup([])'),/No tickets in progress/);
   assert.match(a.run('statusColumnChartMarkup(null)'),/awaiting a data refresh/);
+});
+
+test('daily speed uses the data cutoff and handles leap-year month lengths',async()=>{
+  const input=fixture();
+  input.team.generatedAt='2026-12-07T06:00:00Z';
+  input.team.views.all.trend=[{date:'2026-12-06'}];
+  input.team.views.all.periodSnapshots['2026-12-01|2026-12-06']={employeeApprovalRows:[{name,approved:200,unapproved:71}]};
+  input.team.views.all.periodSnapshots['2026-11-01|2026-11-30']={employeeApprovalRows:[{name,approved:700,unapproved:104}]};
+  const a=await app(input),data=a.run('employeeMonthlyWorkloadData()');
+  assert.equal(data.totals.change.text,'+68.5%');
+  assert.equal(data.comparison.currentDays,6,'use data cutoff, not build date');
+  assert.equal(data.totals.values['2026-12'],271,'monthly counts remain unchanged');
+  input.team.views.all.trend=[{date:'2028-03-01'}];
+  input.team.views.all.periodSnapshots['2028-03-01|2028-03-01']={employeeApprovalRows:[{name,approved:2}]};
+  input.team.views.all.periodSnapshots['2028-02-01|2028-02-29']={employeeApprovalRows:[{name,approved:29}]};
+  const leap=await app(input),result=leap.run('employeeMonthlyWorkloadData()');
+  assert.equal(result.comparison.currentDays,1);
+  assert.equal(result.comparison.previousDays,29);
+  assert.equal(result.totals.change.text,'+100.0%');
 });
 
 test('repair cost columns show cached ticket counts and keep cost totals in tooltips',async()=>{
@@ -256,10 +278,10 @@ test('all categories and months have server-calculated status percentages and mo
 test('legacy startup hydrates the published cache once and refuses another source generation',async()=>{
   const a=await app();
   const cache=a.run('team.dashboardPanelCache');
-  a.run('team.dashboardPanelCache={...team.dashboardPanelCache,schema:3}');
-  assert.equal(a.run('employeeMonthlyWorkloadData()'),null,'old full-month comparison cache is never shown');
+  a.run('team.dashboardPanelCache={...team.dashboardPanelCache,schema:4}');
+  assert.equal(a.run('employeeMonthlyWorkloadData()'),null,'old quantity comparison cache is never shown');
   let requests=0;
-  a.c.readJson=async path=>{requests++;assert.match(path,/teamPanelCacheV4$/);return {schema:4,data:JSON.stringify(cache)};};
+  a.c.readJson=async path=>{requests++;assert.match(path,/teamPanelCacheV5$/);return {schema:5,data:JSON.stringify(cache)};};
   await a.run('ensureDashboardPanelCache()');
   await a.run('ensureDashboardPanelCache()');
   assert.equal(requests,1);
