@@ -8680,7 +8680,7 @@ function teamAssignRowsWithDirectory(){
 }
 function publishedDashboardPanels(){
   const cache=team&&team.dashboardPanelCache;
-  return cache?.schema===3&&cache.approvalHistoryStart==="2026-06"&&cache.generatedAt===team.generatedAt?cache.views?.[activeTeamViewKey()]||null:null;
+  return cache?.schema===4&&cache.approvalHistoryStart==="2026-06"&&cache.generatedAt===team.generatedAt?cache.views?.[activeTeamViewKey()]||null:null;
 }
 function employeeMonthlyWorkloadData(){return publishedDashboardPanels()?.monthlyWorkload||null;}
 function employeeMonthlyWorkloadExportRows(){
@@ -8693,7 +8693,7 @@ function renderEmployeeMonthlyWorkload(box,legend){
   const rowMarkup=({name,values,change},average=false)=>{
     return `<tr><th scope="row">${esc(name)}</th>${data.columns.map(col=>`<td class="approvalMonth-${col.tone}">${cell(values[col.month],average)}</td>`).join("")}<td class="approvalChange ${change.tone}">${change.text}</td></tr>`;
   };
-  box.innerHTML=`<table class="employeeMonthlyTable" aria-label="Monthly approved + unapproved tickets by employee"><thead><tr><th scope="col">Employee</th>${data.columns.map(col=>`<th scope="col" class="approvalMonth-${col.tone}" title="${esc(monthDisplayLabel(col.month))}">${esc(new Date(`${col.month}-01T00:00:00Z`).toLocaleDateString("en-AU",{month:"short",timeZone:"UTC"}))}${col.month===data.current?' <small>MTD</small>':""}</th>`).join("")}<th scope="col" title="(Last full month − preceding full month) / preceding full month × 100; N/A when the preceding month is zero">MoM %<small>${esc(data.previous)} vs ${esc(data.prior)}</small></th></tr></thead><tbody class="employeeMonthlySummary">${rowMarkup(data.totals)}${rowMarkup(data.average,true)}</tbody><tbody>${data.rows.map(row=>rowMarkup(row)).join("")}</tbody></table>`;
+  box.innerHTML=`<table class="employeeMonthlyTable" aria-label="Monthly approved + unapproved tickets by employee"><thead><tr><th scope="col">Employee</th>${data.columns.map(col=>`<th scope="col" class="approvalMonth-${col.tone}" title="${esc(monthDisplayLabel(col.month))}">${esc(new Date(`${col.month}-01T00:00:00Z`).toLocaleDateString("en-AU",{month:"short",timeZone:"UTC"}))}${col.month===data.current?' <small>MTD</small>':""}</th>`).join("")}<th scope="col" title="(Current month to date − previous full month) / previous full month × 100; N/A when the previous month is zero">MoM %<small>${esc(data.comparison.current)} vs ${esc(data.comparison.previous)}</small></th></tr></thead><tbody class="employeeMonthlySummary">${rowMarkup(data.totals)}${rowMarkup(data.average,true)}</tbody><tbody>${data.rows.map(row=>rowMarkup(row)).join("")}</tbody></table>`;
   if(legend)legend.innerHTML=`<span><i style="background:#dbeafe"></i>Last month</span><span><i style="background:#fef3c7"></i>2 months ago</span>`;
 }
 function renderTeamAssignActions(){
@@ -9177,13 +9177,13 @@ ticketMovementBridge=dashboardRenderCache.wrap("movement",ticketMovementBridge,v
 let dashboardSourceVersion="";
 const teamDetailSourcePromises=new Map();
 async function ensureDashboardPanelCache(){
-  if(team?.dashboardPanelCache?.schema===3&&team.dashboardPanelCache.approvalHistoryStart==="2026-06"&&team.dashboardPanelCache.repairCostMetric==="tickets"&&team.dashboardPanelCache.generatedAt===team.generatedAt)return;
+  if(team?.dashboardPanelCache?.schema===4&&team.dashboardPanelCache.approvalHistoryStart==="2026-06"&&team.dashboardPanelCache.repairCostMetric==="tickets"&&team.dashboardPanelCache.generatedAt===team.generatedAt)return;
   const source=team;
   try{
-    const payload=await loadTeamDetailSource(`panels:v3:handled-tickets:${source.generatedAt}`,()=>readJson(`${MONITOR_ROOT}/analytics/teamPanelCacheV3`),value=>value===null||typeof value==="object");
+    const payload=await loadTeamDetailSource(`panels:v4:current-vs-previous:${source.generatedAt}`,()=>readJson(`${MONITOR_ROOT}/analytics/teamPanelCacheV4`),value=>value===null||typeof value==="object");
     const cache=typeof payload?.data==="string"?JSON.parse(payload.data):null;
     if(source!==team)return;
-    if(cache?.schema===3&&cache.approvalHistoryStart==="2026-06"&&cache.repairCostMetric==="tickets"&&cache.generatedAt===source.generatedAt&&cache.views)source.dashboardPanelCache=cache;
+    if(cache?.schema===4&&cache.approvalHistoryStart==="2026-06"&&cache.repairCostMetric==="tickets"&&cache.generatedAt===source.generatedAt&&cache.views)source.dashboardPanelCache=cache;
   }catch(err){console.warn("Published dashboard panel cache unavailable",err);}
 }
 function loadTeamDetailSource(key,fetchSource,validate){

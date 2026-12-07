@@ -57,7 +57,7 @@ function buildDashboardPanelCache(){
       views[key]={monthlyWorkload,remainingStatus,repairCostDistribution};
     }
   }finally{activeClaim=previousClaim;activeMonth=previousMonth;}
-  return {schema:3,approvalHistoryStart:"2026-06",repairCostColumns:1,repairCostMetric:"tickets",generatedAt:team.generatedAt,views};
+  return {schema:4,approvalHistoryStart:"2026-06",repairCostColumns:1,repairCostMetric:"tickets",generatedAt:team.generatedAt,views};
 }
 function buildEmployeeMonthlyWorkloadData(){
   // Read calendar-month snapshots directly: never use the selected-period
@@ -108,8 +108,8 @@ function buildEmployeeMonthlyWorkloadData(){
   rows.forEach(row=>columns.forEach(col=>{row.values[col.month]=col.known?(row.values[col.month]||0):null;}));
   const totals={name:"Team total",values:Object.fromEntries(columns.map(col=>[col.month,col.total]))};
   const average={name:"Average / employee",values:Object.fromEntries(columns.map(col=>[col.month,col.average]))};
-  [...rows,totals,average].forEach(row=>{row.change=employeeMonthlyChange(row.values[previous],row.values[prior]);});
-  const data={columns,rows,current,previous,prior,latest,comparison:{current:previous,previous:prior},headcount:names.length,totals,average};
+  [...rows,totals,average].forEach(row=>{row.change=employeeMonthlyChange(row.values[current],row.values[previous]);});
+  const data={columns,rows,current,previous,prior,latest,comparison:{current,previous},headcount:names.length,totals,average};
   data.exportRows=buildEmployeeMonthlyWorkloadExportRows(data);
   return data;
 }
@@ -120,9 +120,9 @@ function employeeMonthlyChange(current,previous){
   return {text:`${value>0?"+":""}${value.toFixed(1)}%`,tone:value>0?"up":value<0?"down":"flat"};
 }
 function buildEmployeeMonthlyWorkloadExportRows(data){
-  const makeRow=(name,values)=>[name,...data.columns.map(col=>values[col.month]??""),employeeMonthlyChange(values[data.previous],values[data.prior]).text];
+  const makeRow=(name,values)=>[name,...data.columns.map(col=>values[col.month]??""),employeeMonthlyChange(values[data.current],values[data.previous]).text];
   const totals=Object.fromEntries(data.columns.map(col=>[col.month,col.total]));
   const averages=Object.fromEntries(data.columns.map(col=>[col.month,col.average]));
-  return [["Employee",...data.columns.map(col=>`${col.month}${col.month===data.current?" (MTD)":""}`),`${data.previous} vs ${data.prior} % (full months)`],
+  return [["Employee",...data.columns.map(col=>`${col.month}${col.month===data.current?" (MTD)":""}`),`${data.current} MTD vs ${data.previous} %`],
     makeRow("Team total",totals),makeRow(`Average / employee (${data.headcount} active employees)`,averages),...data.rows.map(row=>makeRow(row.name,row.values))];
 }

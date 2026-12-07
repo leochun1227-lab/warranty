@@ -120,7 +120,7 @@ test('closing the dialog prevents a late request from changing a later dialog',a
   assert.equal(a.element('employeeModalBackdrop').classList.contains('active'),false);
 });
 
-test('monthly workload includes approved and unapproved in totals, averages, full-month changes and exports',async()=>{
+test('monthly workload compares current MTD with the previous full month in totals, averages and exports',async()=>{
   const input=fixture();
   input.team.views.all.periodSnapshots['2026-08-01|2026-08-31']={employeeApprovalRows:[{name,approved:2,unapproved:2}]};
   input.team.views.all.periodSnapshots['2026-09-01|2026-09-30'].employeeApprovalRows[0].unapproved=2;
@@ -137,24 +137,26 @@ test('monthly workload includes approved and unapproved in totals, averages, ful
   assert.equal(before.columns.at(-1).average,3/6);
   a.run('activeMonth="2026-09"');
   assert.equal(JSON.stringify(a.run('employeeMonthlyWorkloadData()')),JSON.stringify(before));
-  assert.equal(kylie.change.text,'+50.0%','September vs August full-month handled totals');
-  assert.equal(before.totals.change.text,'+50.0%');
-  assert.equal(before.average.change.text,'+50.0%');
+  assert.equal(kylie.change.text,'-50.0%','October MTD vs September full-month handled totals');
+  assert.equal(before.totals.change.text,'-50.0%');
+  assert.equal(before.average.change.text,'-50.0%');
+  assert.deepEqual({...before.comparison},{current:'2026-10',previous:'2026-09'});
   assert.equal(before.rows.find(row=>row.name==='Chloe Bolger').change.text,'0.0%');
   assert.equal(a.run('typeof employeeMonthlyChange'),'undefined','business calculations are absent from the browser');
   a.run('currentView().periodSnapshots={};currentCriticalStatusRows=()=>{throw Error("browser must not aggregate");};');
   assert.equal(JSON.stringify(a.run('employeeMonthlyWorkloadData()')),JSON.stringify(before));
   const exported=a.run('employeeMonthlyWorkloadExportRows()');
-  assert.equal(exported.find(row=>row[0]===name).at(-1),'+50.0%');
+  assert.equal(exported.find(row=>row[0]===name).at(-1),'-50.0%');
   assert.equal(exported.find(row=>row[0]===name).at(-2),3);
-  assert.equal(exported[0].at(-1),'2026-09 vs 2026-08 % (full months)');
+  assert.equal(exported[0].at(-1),'2026-10 MTD vs 2026-09 %');
   assert.equal(exported[1][0],'Team total');
   assert.match(exported[2][0],/^Average \/ employee/);
   const box={},legend={};a.c.monthlyBox=box;a.c.monthlyLegend=legend;
   a.run('renderEmployeeMonthlyWorkload(monthlyBox,monthlyLegend)');
   assert.ok(box.innerHTML.indexOf('Team total')<box.innerHTML.indexOf('Average / employee'));
   assert.ok(box.innerHTML.indexOf('Average / employee')<box.innerHTML.indexOf('Chloe Bolger'));
-  assert.match(box.innerHTML,/2026-09 vs 2026-08/);
+  assert.match(box.innerHTML,/2026-10 vs 2026-09/);
+  assert.match(box.innerHTML,/Current month to date/);
   assert.doesNotMatch(box.innerHTML,/<tfoot>/);
   assert.match(box.innerHTML,/Monthly approved \+ unapproved tickets by employee/);
 });
@@ -184,7 +186,9 @@ test('monthly columns cross year boundaries and keep Other out of headcount',asy
   assert.equal(data.prior,'2026-11');
   assert.equal(data.columns.at(-1).total,9);
   assert.equal(data.columns.at(-1).average,1.5);
-  assert.equal(data.rows.find(row=>row.name===name).change.text,'+100.0%');
+  assert.equal(data.rows.find(row=>row.name===name).change.text,'+50.0%');
+  assert.equal(data.totals.change.text,'+125.0%');
+  assert.deepEqual({...data.comparison},{current:'2027-01',previous:'2026-12'});
   assert.equal(data.rows.find(row=>row.name==='Other').values['2027-01'],3);
 });
 
@@ -233,7 +237,7 @@ test('repair cost columns show cached ticket counts and keep cost totals in tool
 test('all categories and months have server-calculated status percentages and monthly comparisons',async()=>{
   const input=fixture();
   input.team.views.inField=structuredClone(input.team.views.all);
-  input.team.views.inField.periodSnapshots['2026-08-01|2026-08-31']={employeeApprovalRows:[{name,approved:0}]};
+  input.team.views.inField.periodSnapshots['2026-09-01|2026-09-30']={employeeApprovalRows:[{name,approved:0}]};
   input.team.views.preDelivery=structuredClone(input.team.views.all);
   delete input.team.views.preDelivery.periodSnapshots['2026-09-01|2026-09-30'];
   const {buildDashboardStartup}=await import('../build_dashboard_startup.mjs');
@@ -252,10 +256,10 @@ test('all categories and months have server-calculated status percentages and mo
 test('legacy startup hydrates the published cache once and refuses another source generation',async()=>{
   const a=await app();
   const cache=a.run('team.dashboardPanelCache');
-  a.run('team.dashboardPanelCache={...team.dashboardPanelCache,schema:2}');
-  assert.equal(a.run('employeeMonthlyWorkloadData()'),null,'old approved-only cache is never shown');
+  a.run('team.dashboardPanelCache={...team.dashboardPanelCache,schema:3}');
+  assert.equal(a.run('employeeMonthlyWorkloadData()'),null,'old full-month comparison cache is never shown');
   let requests=0;
-  a.c.readJson=async path=>{requests++;assert.match(path,/teamPanelCacheV3$/);return {schema:3,data:JSON.stringify(cache)};};
+  a.c.readJson=async path=>{requests++;assert.match(path,/teamPanelCacheV4$/);return {schema:4,data:JSON.stringify(cache)};};
   await a.run('ensureDashboardPanelCache()');
   await a.run('ensureDashboardPanelCache()');
   assert.equal(requests,1);
