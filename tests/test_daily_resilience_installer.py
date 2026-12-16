@@ -1,14 +1,54 @@
 from pathlib import Path
+import json
+import os
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
-from build_daily_resilience_update import ROOT, FILES, build_manifest
+from build_daily_resilience_update import ROOT, FILES, PRE_WRITE_FIX, WRITE_TARGETS, build_manifest, dashboard_manifest
 from install_daily_resilience_update import prepare, install
 
 
 class InstallerTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows installer')
+    def test_v4_installs_on_planning_with_different_readiness_script(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / 'Planning Desktop' / 'warranty-main'
+            root.mkdir(parents=True)
+            daily = root/'run_daily_5pm_mandt800_rejection_filter.bat'
+            daily.write_bytes(b'@echo unexpected run>ran.txt\r\nexit /b 1\r\n')
+            readiness = root/'check_deployment_readiness.py'
+            original = b'# Planning-specific readiness checks\r\n'
+            readiness.write_bytes(original)
+            before = {}
+            for name in WRITE_TARGETS:
+                before[name] = subprocess.check_output(['git', 'show', PRE_WRITE_FIX+':'+name], cwd=ROOT)
+                (root/name).write_bytes(before[name])
+            with ZipFile(ROOT/'dist/daily-resilience-update-v3.zip') as archive:
+                v3 = json.loads(archive.read('daily-resilience-update/code_changes.json'))
+            subset = {name: v3['files'][name] for name in (*WRITE_TARGETS, readiness.name)}
+            with self.assertRaisesRegex(ValueError, 'check_deployment_readiness'):
+                prepare(root, {'files': subset})
+            with ZipFile(ROOT/'dist/dashboard-fix-v4.zip') as archive:
+                archive.extractall(root)
+            package = root/'dashboard-fix-v4'
+            manifest = json.loads((package/'code_changes.json').read_bytes())
+            self.assertEqual(manifest, dashboard_manifest())
+            self.assertEqual(set(manifest['files']), {*WRITE_TARGETS, 'dashboard_writes.py'})
+            for _ in range(2):
+                result = subprocess.run(['cmd', '/d', '/c', 'INSTALL_ONLY.bat'], cwd=package,
+                                        input=b'\r\n', capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(b'PASS: Dashboard Fix V4 installed.', result.stdout)
+                self.assertEqual(readiness.read_bytes(), original)
+                self.assertFalse((root/'ran.txt').exists())
+                for name in manifest['files']:
+                    self.assertEqual((root/name).read_text(encoding='utf-8'), (ROOT/name).read_text(encoding='utf-8-sig'))
+            with ZipFile(sorted((root/'logs').glob('before_resilience_*.zip'))[0]) as backup:
+                self.assertEqual({n:backup.read(n) for n in backup.namelist()}, before)
+
     def test_mixed_pdv_versions_and_old_helpers_are_upgraded_with_backup(self):
         manifest = build_manifest()
         names = ['pdv_dashboard/refresh.py', 'pdv_dashboard/claim_trend_snapshot.py',
