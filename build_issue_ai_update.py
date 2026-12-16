@@ -49,7 +49,7 @@ FILES = sorted(set(FILES) | (set(REQUIRED_FILES) - BASE_FILES) | {
     'dashboard-theme.css', 'dashboard-kpis.css', 'dashboard-overview.css',
     'flow-polish.css', 'model-overview.css', 'model-overview.js',
     'claim-overview.css', 'delivery-overview.css', 'timeline-overview.css',
-    'repairer-overview.css', 'repairer-overview.js',
+    'repairer-overview.css', 'repairer-overview.js', 'repairer-approval-export.js',
     'assets/geo/australia-states.js', 'assets/geo/new-zealand.js',
 })
 

@@ -3900,39 +3900,8 @@ def build_team_analytics(
 
 
 def write_team_analytics_chunked(team_ref: Any, team_payload: Dict[str, Any]) -> None:
-    """Write team analytics without one oversized RTDB PUT request.
-
-    The final Firebase tree stays the same as a normal set(team_payload), but
-    large view children such as periodSnapshots and dailyCriticalRows are written
-    per child key so they do not exceed RTDB's single-request size limit.
-    """
-    views = team_payload.get("views", {}) if isinstance(team_payload, dict) else {}
-    top_level = {k: v for k, v in team_payload.items() if k != "views"}
-    for key, value in top_level.items():
-        team_ref.child(firebase_safe_key(key)).set(firebase_safe_json(value))
-
-    views_ref = team_ref.child("views")
-    for view_key, view_payload in (views or {}).items():
-        safe_view_key = firebase_safe_key(view_key)
-        view_ref = views_ref.child(safe_view_key)
-        if not isinstance(view_payload, dict):
-            view_ref.set(firebase_safe_json(view_payload))
-            continue
-
-        heavy_keys = {"periodSnapshots", "dailyCriticalRows"}
-        light_view = {k: v for k, v in view_payload.items() if k not in heavy_keys}
-        for key, value in light_view.items():
-            view_ref.child(firebase_safe_key(key)).set(firebase_safe_json(value))
-
-        period_snapshots = view_payload.get("periodSnapshots", {}) or {}
-        period_ref = view_ref.child("periodSnapshots")
-        for period_key, period_payload in period_snapshots.items():
-            period_ref.child(firebase_safe_key(period_key)).set(firebase_safe_json(period_payload))
-
-        daily_critical_rows = view_payload.get("dailyCriticalRows", {}) or {}
-        daily_ref = view_ref.child("dailyCriticalRows")
-        for day_key, day_payload in daily_critical_rows.items():
-            daily_ref.child(firebase_safe_key(day_key)).set(firebase_safe_json(day_payload))
+    from dashboard_writes import write_children
+    write_children(team_ref, firebase_safe_json(team_payload))
 
 
 def build_team_dashboard_payload(team_payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -3967,40 +3936,8 @@ def build_team_dashboard_payload(team_payload: Dict[str, Any]) -> Dict[str, Any]
 
 
 def write_team_dashboard_payload(analytics_ref, team_payload: Dict[str, Any]) -> None:
-    """Write analytics/teamDashboard with explicit per-view periodSnapshots.
-
-    The Team Dashboard page reads this lightweight mirror first. Writing the
-    whole payload in one nested set() can leave month periodSnapshots hard to
-    inspect or missing in practice for the selected view, which then makes the
-    month-based Approved Cost cards fall back to 0 on the webpage even though
-    full analytics/team already contains the correct month snapshot.
-
-    To keep the mirror deterministic, write the lightweight root first, then
-    materialize each view and each periodSnapshots child explicitly.
-    """
-    payload = build_team_dashboard_payload(team_payload)
-    if not isinstance(payload, dict):
-        analytics_ref.child("teamDashboard").set(firebase_safe_json(payload))
-        return
-
-    dashboard_ref = analytics_ref.child("teamDashboard")
-    root_light = {k: v for k, v in payload.items() if k != "views"}
-    dashboard_ref.set(firebase_safe_json(root_light))
-
-    views_ref = dashboard_ref.child("views")
-    for view_key, view_payload in (payload.get("views") or {}).items():
-        safe_view_key = firebase_safe_key(view_key)
-        view_ref = views_ref.child(safe_view_key)
-        if not isinstance(view_payload, dict):
-            view_ref.set(firebase_safe_json(view_payload))
-            continue
-
-        light_view = {k: v for k, v in view_payload.items() if k != "periodSnapshots"}
-        view_ref.set(firebase_safe_json(light_view))
-
-        period_ref = view_ref.child("periodSnapshots")
-        for period_key, period_payload in (view_payload.get("periodSnapshots") or {}).items():
-            period_ref.child(firebase_safe_key(period_key)).set(firebase_safe_json(period_payload))
+    from dashboard_writes import write_children
+    write_children(analytics_ref, {"teamDashboard": firebase_safe_json(build_team_dashboard_payload(team_payload))})
 
 
 def write_analytics(
@@ -4096,40 +4033,38 @@ def write_analytics(
                 })
     except Exception as reconcile_error:
         payload["meta"]["employeeTeamReconcileError"] = str(reconcile_error)
-    # Write analytics in smaller Firebase requests.
-    # RTDB rejects one very large PATCH with:
-    # "Data to write exceeds the maximum size that can be modified with a single request."
-    # Dealer analytics can be large because it contains ticket/log/material detail rows,
-    # so write the index first and then write each dealer under byDealer/{dealerKey}.
+    from dashboard_writes import size, write_children
     root_ref = db.reference(monitor_root)
     analytics_ref = root_ref.child("analytics")
+    employee = firebase_safe_json(payload["employee"])
+    print(f"[ANALYTICS] Employee payload: {size(employee):,} bytes", flush=True)
+    write_children(analytics_ref, {"employee": employee})
+    write_children(root_ref, {"employeeAnalytics": employee})
+    del employee
 
-    analytics_ref.child("meta").set(firebase_safe_json(payload["meta"]))
-    analytics_ref.child("employee").set(firebase_safe_json(payload["employee"]))
     write_team_analytics_chunked(analytics_ref.child("team"), payload["team"])
     write_team_dashboard_payload(analytics_ref, payload["team"])
     from build_dashboard_summary_api import publish_summary
     publish_summary(analytics_ref, team=payload["team"])
 
     if include_dealer:
-        dealer_index = {k: v for k, v in payload["dealer"].items() if k != "byDealer"}
-        dealer_by_dealer = payload["dealer"].get("byDealer", {}) or {}
-        analytics_ref.child("dealer").child("index").set(firebase_safe_json(dealer_index))
-
-        by_dealer_ref = analytics_ref.child("dealer").child("byDealer")
-        # Do not delete the whole byDealer tree in one request: RTDB rejects large
-        # deletes. Each current dealer payload is overwritten below.
-        for dealer_key, dealer_data in dealer_by_dealer.items():
-            by_dealer_ref.child(firebase_safe_key(dealer_key)).set(firebase_safe_json(dealer_data))
-
-    # Backward-compatible aliases for older HTML files. Keep them small enough
-    # to avoid the same large PATCH problem: dealerAnalytics intentionally does
-    # not contain the heavy byDealer detail payload.
-    root_ref.child("employeeAnalytics").set(firebase_safe_json(payload["employee"]))
-    if include_dealer:
-        root_ref.child("dealerAnalytics").set(firebase_safe_json(dealer_index))
+        dealer = analytics_ref.child("dealer")
+        dealer_index = firebase_safe_json({k: v for k, v in payload["dealer"].items() if k != "byDealer"})
+        # Keep historical dealers outside today's set, as in the original per-dealer writer.
+        write_children(dealer.child("byDealer"), firebase_safe_json(payload["dealer"]["byDealer"]))
+        write_children(dealer, {"index": dealer_index})
+        write_children(root_ref, {"dealerAnalytics": dealer_index})
     from build_dashboard_startup import publish_dashboard_startup
     publish_dashboard_startup(analytics_ref, payload["team"], payload["employee"], employee_directory)
+    # A successful core scan alone must not mark old dashboard data as current.
+    versions = ["analytics/employee", "employeeAnalytics", "analytics/team",
+                "analytics/teamDashboard", "analytics/teamStartup", "analytics/teamPanelCacheV5"]
+    if include_dealer:
+        versions.extend(["analytics/dealer/index", "dealerAnalytics"])
+    for path in versions:
+        if root_ref.child(path + "/generatedAt").get() != ts:
+            raise RuntimeError(f"Dashboard publication verification failed at {path}, expected {ts}")
+    analytics_ref.child("meta").set(firebase_safe_json(payload["meta"]))
     print(
         f"[ANALYTICS DONE] employees={payload['employee']['summary']['employees']}, "
         f"employeeCriticalTickets={payload['employee']['summary']['totalTickets']}, "
@@ -4748,6 +4683,13 @@ def rebuild_ticket_timeline_export() -> None:
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
     env["REQUIRE_PAGE_ASSET_SYNC"] = "1"
+
+    # The first asset pass runs before compare. Rebuild the model against the
+    # newly published approval rows before the timeline sync uploads page assets.
+    from rebuild_model_series_assets import resolve_node_executable
+    print("[MODEL] Rebuilding with the current Team approvals ...", flush=True)
+    subprocess.run([resolve_node_executable(), str(script.with_name("build_analysis_model_mtm_cache.mjs"))],
+                   cwd=script.parent, env=env, check=True)
 
     print(f"[TICKET TIMELINE] Rebuilding workbook and summary via {script.name} ...")
     result = subprocess.run([sys.executable, str(script)], env=env)

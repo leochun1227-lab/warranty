@@ -14,9 +14,9 @@ FILES = (
     'run_daily_5pm_mandt800_rejection_filter.bat',
     'pdv_dashboard/refresh.py', 'pdv_dashboard/claim_trend_snapshot.py',
     'pdv_dashboard/claim_trend_page.py',
-    'sync_issue_positions.py',
+    'sync_issue_positions.py', 'sync_dashboard_assets_to_firebase.py',
 )
-HELPERS = ('daily_refresh_support.py', 'vehicle_summary_publication.py')
+HELPERS = ('daily_refresh_support.py', 'vehicle_summary_publication.py', 'dashboard_writes.py')
 REPLACEABLE = {'pdv_dashboard/refresh.py', 'pdv_dashboard/claim_trend_snapshot.py',
                'pdv_dashboard/claim_trend_page.py', 'pdv_dashboard/pdv_scope.py'}
 
@@ -45,7 +45,7 @@ def build_manifest():
 
 def main():
     manifest = json.dumps(build_manifest(), ensure_ascii=False, indent=2).encode('utf-8')
-    destination = ROOT / 'dist/daily-resilience-update-v2.zip'
+    destination = ROOT / 'dist/daily-resilience-update-v3.zip'
     destination.parent.mkdir(exist_ok=True)
     launcher = '''@echo off
 setlocal

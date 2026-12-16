@@ -8,7 +8,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 REPLACEABLE = {'pdv_dashboard/refresh.py', 'pdv_dashboard/claim_trend_snapshot.py',
                'pdv_dashboard/claim_trend_page.py', 'pdv_dashboard/pdv_scope.py',
-               'daily_refresh_support.py', 'vehicle_summary_publication.py'}
+               'daily_refresh_support.py', 'vehicle_summary_publication.py', 'dashboard_writes.py'}
 
 def prepare(root, manifest):
     root = Path(root).resolve()

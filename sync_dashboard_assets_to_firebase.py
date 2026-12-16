@@ -156,6 +156,9 @@ def main() -> int:
         payload = firebase_safe_json(load_json(path))
         if asset_key == "modelSeries/modelMtmSummary":
             publish_model_snapshot(base_ref, payload)
+        elif asset_key == "modelSeries/modelMtmCache":
+            from dashboard_writes import write_children
+            write_children(base_ref.child("modelSeries"), {"modelMtmCache": payload})
         else:
             base_ref.child(asset_key).set(payload)
         info.update({

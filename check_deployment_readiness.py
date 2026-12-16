@@ -29,6 +29,7 @@ REQUIRED_FILES = [
     "ctm_v44_history_safe_mandt800_rejection_filter.py",
     "fetch_all_tickets_fast_with_firebase_MANDT800_REJECTION_FILTER.py",
     "daily_refresh_support.py",
+    "dashboard_writes.py",
     "vehicle_summary_publication.py",
     "rebuild_model_series_assets.py",
     "build_analysis_parts_failure_summary.py",
@@ -206,6 +207,7 @@ def main(argv=None) -> int:
         'ctm_v44_history_safe_mandt800_rejection_filter.py',
         'fetch_all_tickets_fast_with_firebase_MANDT800_REJECTION_FILTER.py',
         'firebase-service-account.json', 'daily_refresh_support.py', 'vehicle_summary_publication.py',
+        'dashboard_writes.py',
         'recall_postcodes.py', 'recall_models.py', 'recall_pagination.py', 'sap_material_prices.py',
     }
     for rel_path in sorted(core_files) if args.core_only else REQUIRED_FILES:
